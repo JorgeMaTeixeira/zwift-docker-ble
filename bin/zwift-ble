@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Generic launcher for netbrain/zwift with direct PC Bluetooth LE via zwift-bootstrap-ble.
+# Supports both Docker and Podman, plus custom ZWIFT_RIDER profiles.
+
+USER_CONFIG_DIR="${HOME}/.config/zwift"
+ZWIFT_RIDER="${ZWIFT_RIDER:-${USER}}"
+
+# Load user config if present so CONTAINER_TOOL and ZWIFT_BLE_PORT can be respected.
+# shellcheck source=/dev/null
+[[ -f "${USER_CONFIG_DIR}/config" ]] && source "${USER_CONFIG_DIR}/config"
+# shellcheck source=/dev/null
+[[ -f "${USER_CONFIG_DIR}/${ZWIFT_RIDER}-config" ]] && source "${USER_CONFIG_DIR}/${ZWIFT_RIDER}-config"
+
+CONTAINER_TOOL="${CONTAINER_TOOL:-}"
+if [[ -z "${CONTAINER_TOOL}" ]]; then
+    if command -v podman >/dev/null 2>&1; then
+        CONTAINER_TOOL="podman"
+    else
+        CONTAINER_TOOL="docker"
+    fi
+fi
+
+BLE_TCP_PORT="${ZWIFT_BLE_PORT:-21599}"
+BLE_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zwift-ble"
+BLE_SOCKET="${BLE_DIR}/zwift-ble.sock"
+BLE_PROXY="${HOME}/.local/share/zwift-ble/ble-tcp-proxy.py"
+CONTAINER_NAME="zwift-${ZWIFT_RIDER}"
+
+if ! command -v zwift-bootstrap-ble >/dev/null 2>&1; then
+    echo "Error: zwift-bootstrap-ble not found in PATH. Run install.sh first." >&2
+    exit 1
+fi
+
+if ! command -v zwift >/dev/null 2>&1; then
+    echo "Error: zwift script not found in PATH. Install netbrain/zwift first." >&2
+    exit 1
+fi
+
+mkdir -p "${BLE_DIR}"
+rm -f "${BLE_SOCKET}"
+
+BLE_BRIDGE_PID=""
+BLE_PROXY_PID=""
+
+cleanup() {
+    [[ -n "${BLE_PROXY_PID}" ]] && kill "${BLE_PROXY_PID}" 2>/dev/null || true
+    [[ -n "${BLE_BRIDGE_PID}" ]] && kill "${BLE_BRIDGE_PID}" 2>/dev/null || true
+    rm -f "${BLE_SOCKET}"
+}
+trap cleanup EXIT INT TERM
+
+echo "[*] Starting BlueZ BLE bridge (zwift-bootstrap-ble)..."
+zwift-bootstrap-ble "${BLE_SOCKET}" --parent $$ &
+BLE_BRIDGE_PID=$!
+
+for _ in $(seq 1 30); do
+    [[ -S "${BLE_SOCKET}" ]] && break
+    sleep 0.1
+done
+
+if [[ ! -S "${BLE_SOCKET}" ]]; then
+    echo "Error: zwift-bootstrap-ble failed to create socket at ${BLE_SOCKET}" >&2
+    exit 1
+fi
+
+echo "[*] Starting TCP loopback proxy on 127.0.0.1:${BLE_TCP_PORT}..."
+python3 "${BLE_PROXY}" "${BLE_TCP_PORT}" "${BLE_SOCKET}" &
+BLE_PROXY_PID=$!
+
+echo "[*] Launching Zwift..."
+zwift "$@"
+
+# Wait for the detached container to exit so the BLE bridge stays alive for the whole ride.
+"${CONTAINER_TOOL}" wait "${CONTAINER_NAME}" >/dev/null 2>&1 || true
