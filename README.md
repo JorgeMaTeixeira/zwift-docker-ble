@@ -75,7 +75,7 @@ PC Bluetooth Adapter ──▶ Trainer, Zwift Ride, Zwift Click, HRM
 3. Ensure `~/.local/bin` is in your `PATH`.
 
 ### What `install.sh` modifies
-- Downloads and SHA-256 verifies `zwift-bootstrap-ble` (`v0.5.2`) into `~/.local/bin/zwift-bootstrap-ble`.
+- Downloads and SHA-256 verifies `zwift-bootstrap-ble` (`v0.7.1`) into `~/.local/bin/zwift-bootstrap-ble`.
 - Compiles `shim/blewin10lib.c` into `~/.local/share/zwift-ble/blewin10lib.dll`.
 - Installs `ble-tcp-proxy.py` into `~/.local/share/zwift-ble/` and `zwift-ble` into `~/.local/bin/`.
 - Backs up `~/.config/zwift/config` and appends a `# BEGIN zwift-docker-ble` ... `# END zwift-docker-ble` block setting `NETWORKING="host"` and `CONTAINER_EXTRA_ARGS+=(...)`.
@@ -91,6 +91,16 @@ zwift-ble
 ```
 
 All arguments are forwarded to `zwift` (for example, `ZWIFT_RIDER="alice" zwift-ble`). When you close Zwift, `zwift-ble` automatically stops the proxy and `zwift-bootstrap-ble`.
+
+### Selecting a specific Bluetooth adapter (multiple adapters / USB dongle)
+If your PC has multiple Bluetooth adapters (e.g., built-in `hci0` plus a dedicated USB dongle `hci1`), set `ZWIFT_BLE_ADAPTER` to the adapter name (`hci1`) or its Bluetooth MAC address from `bluetoothctl list` (recommended for USB dongles, as `hciN` numbers can change across reboots):
+
+```bash
+bluetoothctl list
+ZWIFT_BLE_ADAPTER=00:1A:7D:DA:71:13 zwift-ble
+```
+
+You can also persist `ZWIFT_BLE_ADAPTER="00:1A:7D:DA:71:13"` in `~/.config/zwift/config`. When unset, `zwift-bootstrap-ble` defaults to `hci0`.
 
 ### First-time pairing in Zwift
 1. Open the **Paired Devices** screen in Zwift.

@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Installer for zwift-docker-ble (direct PC BlueZ Bluetooth LE for netbrain/zwift).
 
-ZWIFT_BOOTSTRAP_VERSION="v0.5.2"
-TARBALL="zwift-bootstrap_0.5.2_linux_amd64.tar.gz"
+ZWIFT_BOOTSTRAP_VERSION="v0.7.1"
+TARBALL="zwift-bootstrap_0.7.1_linux_amd64.tar.gz"
 BASE_URL="https://github.com/bpauli/zwift-bootstrap/releases/download/${ZWIFT_BOOTSTRAP_VERSION}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -35,9 +35,23 @@ else
 fi
 
 if command -v bluetoothctl >/dev/null 2>&1; then
-    if ! bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
-        echo "Warning: Bluetooth adapter does not appear powered on ('bluetoothctl show')."
-        echo "Make sure Bluetooth is enabled on your PC before running Zwift."
+    powered_any=0
+    adapter_count=0
+    while read -r _ addr _; do
+        [[ -z "${addr}" ]] && continue
+        adapter_count=$((adapter_count + 1))
+        if bluetoothctl show "${addr}" 2>/dev/null | grep -q "Powered: yes"; then
+            powered_any=1
+        fi
+    done < <(bluetoothctl list 2>/dev/null || true)
+
+    if [[ "${adapter_count}" -eq 0 ]]; then
+        echo "Warning: no Bluetooth adapters found ('bluetoothctl list')."
+    elif [[ "${powered_any}" -eq 0 ]]; then
+        echo "Warning: no powered Bluetooth adapter found ('bluetoothctl list')."
+        echo "Make sure Bluetooth is enabled on the adapter you want to use before running Zwift."
+    elif [[ "${adapter_count}" -gt 1 ]]; then
+        echo "[*] Multiple Bluetooth adapters detected. Set ZWIFT_BLE_ADAPTER=<MAC|hciN> to choose one (see README)."
     fi
 fi
 

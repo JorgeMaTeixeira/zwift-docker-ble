@@ -52,6 +52,9 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "[*] Starting BlueZ BLE bridge (zwift-bootstrap-ble)..."
+if [[ -n "${ZWIFT_BLE_ADAPTER:-}" ]]; then
+    export ZWIFT_BLE_ADAPTER
+fi
 zwift-bootstrap-ble "${BLE_SOCKET}" --parent $$ &
 BLE_BRIDGE_PID=$!
 
